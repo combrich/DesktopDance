@@ -1,0 +1,85 @@
+name: Mac package
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [mac-monster-pack]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mac-package-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-mac:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build universal app and zip
+        run: |
+          sw_vers
+          uname -m
+          chmod +x build.sh release.sh
+          ./release.sh
+          lipo -info build/DesktopDance.app/Contents/MacOS/DesktopDance
+          shasum -a 256 dist/DesktopDance-mac.zip > dist/DesktopDance-mac.zip.sha256
+          cat dist/DesktopDance-mac.zip.sha256
+
+      - name: Logic self-check
+        run: |
+          build/DesktopDance.app/Contents/MacOS/DesktopDance --self-check | tee self-check.txt
+
+      - name: Render modes off-screen
+        run: |
+          build/DesktopDance.app/Contents/MacOS/DesktopDance --render-test "$RUNNER_TEMP/render"
+
+      - name: Run the app for real (all five modes, then stop)
+        run: |
+          LOG="$HOME/Library/Application Support/DesktopDance/desktop-dance.log"
+          build/DesktopDance.app/Contents/MacOS/DesktopDance --autostart --background --no-system-audio \
+            --status-every 5 --script "4:mode=snake,7:mode=groove,10:mode=free,13:mode=figure,16:mode=monsterdance,20:count=24,24:stop" --quit-after 32 &
+          PID=$!
+          for i in $(seq 1 40); do
+            if ! kill -0 "$PID" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          if kill -0 "$PID" 2>/dev/null; then
+            echo "App did not exit in time; collecting log and failing"
+            cat "$LOG" || true
+            kill -9 "$PID" || true
+            exit 1
+          fi
+          echo "------ log ------"
+          cat "$LOG" || true
+          cp "$LOG" livetest.log || true
+          grep -q "开始" "$LOG"
+          grep -q "已恢复桌面" "$LOG"
+          cp dist/DesktopDance-mac.zip .
+
+      - name: Upload zip and verification outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: DesktopDance-mac
+          path: |
+            DesktopDance-mac.zip
+            dist/DesktopDance-mac.zip.sha256
+            self-check.txt
+            livetest.log
+            ${{ runner.temp }}/render
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish to fork release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="mac-monster-pack"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "DesktopDance Mac (assembled Monster Dance)" --notes "Universal macOS build with icon-assembled Monster Dance."
+          fi
+          gh release upload "$TAG" DesktopDance-mac.zip dist/DesktopDance-mac.zip.sha256 --clobber
