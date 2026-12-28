@@ -1,0 +1,21 @@
+name: Probe build
+on:
+  workflow_dispatch:
+
+jobs:
+  probe-build:
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show toolchain
+        run: |
+          sw_vers
+          uname -m
+          xcode-select -p
+          swiftc --version
+      - name: Compile
+        run: |
+          chmod +x build.sh release.sh
+          ARCHS="arm64 x86_64" ./build.sh
+          file build/DesktopDance.app/Contents/MacOS/DesktopDance
