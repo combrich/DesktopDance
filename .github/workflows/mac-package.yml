@@ -44,6 +44,8 @@ jobs:
       - name: Render modes off-screen
         run: |
           build/DesktopDance.app/Contents/MacOS/DesktopDance --render-test "$RUNNER_TEMP/render"
+          mkdir -p render-out
+          cp -R "$RUNNER_TEMP/render/." render-out/
 
       - name: Run the app for real (all five modes, then stop)
         run: |
@@ -69,7 +71,7 @@ jobs:
           cp dist/DesktopDance-mac.zip .
 
       - name: Upload zip and verification outputs
-        if: success()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: DesktopDance-mac
@@ -77,5 +79,7 @@ jobs:
             DesktopDance-mac.zip
             dist/DesktopDance-mac.zip.sha256
             self-check.txt
-          if-no-files-found: warn
+            livetest.log
+            render-out
+          if-no-files-found: error
           retention-days: 14

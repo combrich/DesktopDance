@@ -5,17 +5,32 @@ on:
 jobs:
   probe-build:
     runs-on: macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Show toolchain
+      - name: Build and verify universal app
         run: |
           sw_vers
           uname -m
           xcode-select -p
           swiftc --version
-      - name: Compile
-        run: |
           chmod +x build.sh release.sh
-          ARCHS="arm64 x86_64" ./build.sh
-          file build/DesktopDance.app/Contents/MacOS/DesktopDance
+          ./release.sh
+          lipo -info build/DesktopDance.app/Contents/MacOS/DesktopDance
+          shasum -a 256 dist/DesktopDance-mac.zip > dist/DesktopDance-mac.zip.sha256
+          build/DesktopDance.app/Contents/MacOS/DesktopDance --self-check | tee self-check.txt
+          build/DesktopDance.app/Contents/MacOS/DesktopDance --render-test "$RUNNER_TEMP/render"
+          mkdir -p render-out
+          cp -R "$RUNNER_TEMP/render/." render-out/
+          cp dist/DesktopDance-mac.zip .
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: DesktopDance-mac
+          path: |
+            DesktopDance-mac.zip
+            dist/DesktopDance-mac.zip.sha256
+            self-check.txt
+            render-out
+          retention-days: 14
