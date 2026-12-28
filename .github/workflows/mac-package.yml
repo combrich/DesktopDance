@@ -2,12 +2,6 @@ name: Mac package
 
 on:
   workflow_dispatch:
-    inputs:
-      runner:
-        description: 'GitHub-hosted macOS runner label'
-        required: false
-        default: 'macos-latest'
-        type: string
 
 permissions:
   contents: read
@@ -18,7 +12,7 @@ concurrency:
 
 jobs:
   build-mac:
-    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
